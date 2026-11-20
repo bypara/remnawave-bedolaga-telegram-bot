@@ -408,6 +408,10 @@ async def create_gift_purchase(
                 description=f'Gift: {quote.tariff_name} ({body.period_days}d)',
                 purchase_token=purchase.token,
                 return_url=return_url,
+                payer_email=locked_user.email,
+                payer_telegram_id=locked_user.telegram_id,
+                payer_username=locked_user.username if locked_user.telegram_id else None,
+                payer_account_id=locked_user.id,
             )
         except Exception:
             await db.rollback()

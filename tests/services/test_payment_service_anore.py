@@ -99,7 +99,7 @@ def _service() -> PaymentService:
 
 
 async def _user(_db: Any, _user_id: int) -> Any:
-    return type('User', (), {'telegram_id': 123456})()
+    return type('User', (), {'telegram_id': 123456, 'username': '@Buyer_Name'})()
 
 
 @pytest.mark.anyio
@@ -128,6 +128,11 @@ async def test_create_payment_persists_before_api_and_returns_url(monkeypatch: p
     assert payment.status == 'pending'
     assert create.await_args.kwargs['amount_kopeks'] == 125000
     assert stub.create_calls[0]['email'] == 'buyer@example.com'
+    assert stub.create_calls[0]['user_identity'] == {
+        'type': 'telegram_id',
+        'value': '123456',
+        'telegram_username': 'buyer_name',
+    }
     assert stub.create_calls[0]['methods'] == 'sbp,crypto'
     assert stub.create_calls[0]['callback_url'] == 'https://hooks.example/anore-webhook'
 
@@ -150,7 +155,33 @@ async def test_selected_anore_method_is_forwarded_to_provider(monkeypatch: pytes
 
     assert result is not None
     assert stub.create_calls[0]['methods'] == 'sbp'
-    assert stub.create_calls[0]['email'] == '123456@telegram.local'
+    assert stub.create_calls[0]['email'] == '123456@telegram.org'
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ('payer_fields', 'expected_identity'),
+    [
+        ({'email': 'buyer@example.com'}, {'type': 'email', 'value': 'buyer@example.com'}),
+        ({'payer_username': '@Guest_Name'}, {'type': 'username', 'value': 'guest_name'}),
+        (
+            {'email': '123456@telegram.org', 'payer_external_id': 'guest-ref'},
+            {'type': 'external_id', 'value': 'guest-ref'},
+        ),
+        ({'payer_telegram_id': 123, 'payer_username': 'not valid'}, {'type': 'telegram_id', 'value': '123'}),
+    ],
+)
+async def test_guest_payment_identity_reaches_anore(monkeypatch, payer_fields, expected_identity):
+    payment = FakePayment()
+    stub = StubAnoreService()
+    monkeypatch.setattr(anore_mixin, 'anore_service', stub)
+    monkeypatch.setattr(anore_crud, 'create_anore_payment', AsyncMock(return_value=payment))
+    monkeypatch.setattr(anore_crud, 'get_anore_payment_by_id_for_update', AsyncMock(return_value=payment))
+
+    result = await _service().create_anore_payment(DummySession(), user_id=None, amount_kopeks=125000, **payer_fields)
+
+    assert result is not None
+    assert stub.create_calls[0]['user_identity'] == expected_identity
 
 
 @pytest.mark.anyio

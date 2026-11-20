@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -12,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database.models import PaymentMethod, TransactionType
-from app.services.anore_service import AnoreAPIError, anore_service
+from app.services.anore_service import AnoreAPIError, AnoreUserIdentity, anore_service
 from app.utils.payment_logger import payment_logger as logger
 from app.utils.user_utils import format_referrer_info
 
@@ -26,6 +27,8 @@ ANORE_STATUS_MAP: dict[str, tuple[str, bool]] = {
 ANORE_PENDING_STATUSES = frozenset({'pending', 'new', 'creation_unknown'})
 ANORE_FINAL_STATUSES = frozenset({'amount_mismatch'})
 ANORE_ALLOWED_METHODS = frozenset({'sbp', 'yoomoney', 'crypto'})
+_TELEGRAM_USERNAME_RE = re.compile(r'[a-zA-Z][a-zA-Z0-9_]{4,31}')
+_TELEGRAM_EMAIL_ALIAS_RE = re.compile(r'[0-9]+@telegram\.org', re.IGNORECASE)
 
 
 def _amount_to_kopeks(value: Any) -> int | None:
@@ -57,14 +60,25 @@ def _requested_method(method: str | None) -> str | None:
     return normalized if normalized in ANORE_ALLOWED_METHODS else None
 
 
-def _payer_email(email: str | None, user: Any) -> str | None:
-    """Use the real email when known, otherwise Anore's Telegram-ID alias."""
-    real_email = (email or getattr(user, 'email', None) or '').strip()
-    if real_email:
-        return real_email
-    telegram_id = getattr(user, 'telegram_id', None)
-    if telegram_id is not None:
-        return f'{telegram_id}@telegram.local'
+def _payer_identity(
+    email: str | None,
+    telegram_id: int | None,
+    username: str | None,
+    external_id: str | None,
+) -> AnoreUserIdentity | None:
+    normalized_username = (username or '').strip().removeprefix('@')
+    valid_username = _TELEGRAM_USERNAME_RE.fullmatch(normalized_username) is not None
+    if telegram_id is not None and telegram_id > 0:
+        identity: AnoreUserIdentity = {'type': 'telegram_id', 'value': str(telegram_id)}
+        if valid_username:
+            identity['telegram_username'] = normalized_username.lower()
+        return identity
+    if email and not (email.lower().endswith('@telegram.local') or _TELEGRAM_EMAIL_ALIAS_RE.fullmatch(email)):
+        return {'type': 'email', 'value': email}
+    if valid_username:
+        return {'type': 'username', 'value': normalized_username.lower()}
+    if external_id:
+        return {'type': 'external_id', 'value': external_id}
     return None
 
 
@@ -79,6 +93,9 @@ class AnorePaymentMixin:
         amount_kopeks: int,
         description: str = 'Пополнение баланса',
         email: str | None = None,
+        payer_telegram_id: int | None = None,
+        payer_username: str | None = None,
+        payer_external_id: str | None = None,
         language: str = 'ru',
         return_url: str | None = None,
         fail_url: str | None = None,
@@ -93,7 +110,16 @@ class AnorePaymentMixin:
 
         payment_module = import_module('app.services.payment_service')
         user = await payment_module.get_user_by_id(db, user_id) if user_id is not None else None
-        payer_email = _payer_email(email, user)
+        if user is not None:
+            payer_telegram_id = getattr(user, 'telegram_id', None)
+            payer_username = getattr(user, 'username', None) if payer_telegram_id else None
+        real_email = (email or '').strip() or (getattr(user, 'email', None) or '').strip() or None
+        if user_id is not None:
+            payer_external_id = f'user-{user_id}'
+        user_identity = _payer_identity(real_email, payer_telegram_id, payer_username, payer_external_id)
+        payer_email = real_email
+        if not payer_email and user_identity and user_identity['type'] == 'telegram_id':
+            payer_email = f"{user_identity['value']}@telegram.org"
         owner = getattr(user, 'telegram_id', None) or user_id or 'guest'
         order_id = f'an{owner}_{uuid.uuid4().hex[:10]}'[:64]
         metadata = {
@@ -130,6 +156,7 @@ class AnorePaymentMixin:
                 description=description,
                 order_id=order_id,
                 email=payer_email,
+                user_identity=user_identity,
                 methods=requested_method or _configured_methods(),
                 success_url=return_url,
                 fail_url=fail_url or return_url,

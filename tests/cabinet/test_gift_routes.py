@@ -495,11 +495,12 @@ async def test_purchase_gift_self_gift_prevention(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_purchase_gift_gateway_success(monkeypatch):
+@pytest.mark.parametrize('payment_method', ['yookassa', 'anore'])
+async def test_purchase_gift_gateway_success(monkeypatch, payment_method):
     """Gateway mode creates a payment via PaymentService and does not debit user balance."""
     async with memory_session(monkeypatch, _TABLES) as db:
         db.add(SystemSetting(key=GIFT_ENABLED_KEY, value='true'))
-        user = User(id=10, balance_kopeks=50000, username='buyer', email='buyer@example.com')
+        user = User(id=10, telegram_id=123456, balance_kopeks=50000, username='buyer', email='buyer@example.com')
         tariff = Tariff(
             id=1,
             name='Standard',
@@ -520,19 +521,26 @@ async def test_purchase_gift_gateway_success(monkeypatch):
             tariff_id=1,
             period_days=30,
             payment_mode='gateway',
-            payment_method='yookassa',
+            payment_method=payment_method,
+            recipient_type='email',
+            recipient_value='recipient@example.com',
         )
         response = await gift_routes.create_gift_purchase(body=req, user=user, db=db)
 
         assert response.status == 'created'
         assert response.payment_url == 'https://pay.provider.example/checkout/123'
         assert len(response.purchase_token) == 12
+        payment_kwargs = fake_payment_service.create_guest_payment.await_args.kwargs
+        assert payment_kwargs['payer_email'] == 'buyer@example.com'
+        assert payment_kwargs['payer_telegram_id'] == 123456
+        assert payment_kwargs['payer_username'] == 'buyer'
+        assert payment_kwargs['payer_account_id'] == 10
 
         # Verify GuestPurchase in DB
         res = await db.execute(select(GuestPurchase).where(GuestPurchase.buyer_user_id == 10))
         purchase = res.scalars().first()
         assert purchase is not None
-        assert purchase.payment_method == 'yookassa'
+        assert purchase.payment_method == payment_method
         assert purchase.status == GuestPurchaseStatus.PENDING.value
         assert purchase.amount_kopeks == 30000
 

@@ -953,8 +953,9 @@ async def create_landing_purchase(
         description=f'{tariff.name} — {body.period_days}d',
         purchase_token=purchase.token,
         return_url=return_url,
-        payer_email=(body.contact_value if body.contact_type == 'email' else getattr(existing_user, 'email', None)),
-        payer_telegram_id=getattr(existing_user, 'telegram_id', None),
+        payer_email=body.contact_value if body.contact_type == 'email' else getattr(existing_user, 'email', None),
+        payer_telegram_id=getattr(existing_user, 'telegram_id', None) if body.contact_type == 'telegram' else None,
+        payer_username=body.contact_value if body.contact_type == 'telegram' else None,
     )
 
     if payment_result is None:

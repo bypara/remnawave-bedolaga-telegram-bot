@@ -43,7 +43,7 @@ from app.services.payment.kassa_ai import KassaAiPaymentMixin
 from app.services.payment.lava import LavaPaymentMixin
 from app.services.payment.overpay import OverpayPaymentMixin
 from app.services.payment.paritypay import ParityPayPaymentMixin
-from app.services.payment.payer_identity import resolve_guest_payer
+from app.services.payment.payer_identity import guest_payer_id, resolve_guest_payer
 from app.services.payment.paypear import PayPearPaymentMixin
 from app.services.payment.riopay import RioPayPaymentMixin
 from app.services.payment.rollypay import RollyPayPaymentMixin
@@ -929,6 +929,8 @@ class PaymentService(
         return_url: str,
         payer_email: str | None = None,
         payer_telegram_id: int | None = None,
+        payer_username: str | None = None,
+        payer_account_id: int | None = None,
     ) -> dict[str, Any] | None:
         """Create a payment for a guest (unauthenticated) landing-page purchase.
 
@@ -1553,15 +1555,18 @@ class PaymentService(
                 logger.warning('Anore is not enabled, cannot create guest payment')
                 return None
 
-            anore_email = payer_email
-            if not anore_email and payer_telegram_id is not None:
-                anore_email = f'{payer_telegram_id}@telegram.local'
+            payer_external_id = (
+                f'user-{payer_account_id}' if payer_account_id is not None else guest_payer_id(purchase_token)
+            )
             result = await self.create_anore_payment(
                 db=db,
                 user_id=None,
                 amount_kopeks=amount_kopeks,
                 description=description,
-                email=anore_email,
+                email=payer_email,
+                payer_telegram_id=payer_telegram_id,
+                payer_username=payer_username,
+                payer_external_id=payer_external_id,
                 return_url=return_url,
             )
             if result:

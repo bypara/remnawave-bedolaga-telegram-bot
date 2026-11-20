@@ -297,4 +297,5 @@ async def test_anore_guest_payment_routes_without_payment_option(monkeypatch: py
     assert result == {'payment_url': 'https://pay.anore.cc/x', 'payment_id': 'an1_x', 'provider': 'anore'}
     creator.assert_awaited_once()
     assert 'payment_method_type' not in creator.await_args.kwargs
-    assert creator.await_args.kwargs['email'] == '123456@telegram.local'
+    assert creator.await_args.kwargs['payer_telegram_id'] == 123456
+    assert creator.await_args.kwargs['payer_external_id'].startswith('guest-')

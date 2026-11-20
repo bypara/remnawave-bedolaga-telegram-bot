@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import json
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal, NotRequired, TypedDict
 
 import aiohttp
 import structlog
@@ -15,6 +15,12 @@ from app.config import settings
 
 
 logger = structlog.get_logger(__name__)
+
+
+class AnoreUserIdentity(TypedDict):
+    type: Literal['telegram_id', 'email', 'username', 'external_id']
+    value: str
+    telegram_username: NotRequired[str]
 
 
 class AnoreAPIError(Exception):
@@ -129,6 +135,7 @@ class AnoreService:
         description: str,
         order_id: str,
         email: str | None = None,
+        user_identity: AnoreUserIdentity | None = None,
         methods: str | None = None,
         success_url: str | None = None,
         fail_url: str | None = None,
@@ -144,6 +151,8 @@ class AnoreService:
             payload['shopId'] = settings.ANORE_SHOP_ID
         if email:
             payload['email'] = email
+        if user_identity is not None:
+            payload['user_identity'] = user_identity
         if methods:
             payload['methods'] = methods
         if success_url:
