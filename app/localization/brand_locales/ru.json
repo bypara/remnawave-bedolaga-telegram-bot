@@ -227,7 +227,7 @@
   "ROLLYPAY_ENTER_AMOUNT": "<tg-emoji emoji-id=\"5449683594425410231\">🔼</tg-emoji> Оплата через {name}\n\nВведите сумму для пополнения от {min_amount} ₽ до {max_amount} ₽.",
   "LAVA_ENTER_AMOUNT": "<tg-emoji emoji-id=\"5449683594425410231\">🔼</tg-emoji> Оплата через {name}\n\nВведите сумму для пополнения от {min_amount} ₽ до {max_amount} ₽.",
   "LAVA_PAYMENT_CREATED": "<tg-emoji emoji-id=\"5449683594425410231\">🔼</tg-emoji> Оплата через {name}\n\n<tg-emoji emoji-id=\"5451882707875276247\">🕯</tg-emoji> Сумма: {amount}₽\n\n<tg-emoji emoji-id=\"5231012545799666522\">🔍</tg-emoji> Инструкция:\n1. Нажмите кнопку «Оплатить»\n2. Следуйте подсказкам платёжной системы\n3. Подтвердите перевод\n4. Средства зачислятся автоматически",
-  "PAYMENT_ANORE_ALL": "Все способы оплаты",
+  "PAYMENT_ANORE_ALL": "СБП/Карты",
   "PAYMENT_PLATEGA_SBP_BACKUP": "СБП (запасной)",
   "STARS_BALANCE_PAYMENT_INVOICE": "<tg-emoji emoji-id=\"5438496463044752972\">⭐️</tg-emoji> Оплата через Telegram Stars\n\nСумма: {amount}\nК оплате: {stars_amount} звезд\nКурс: {stars_rate}₽ за звезду",
   "STARS_PAY_BUTTON": "Оплатить",

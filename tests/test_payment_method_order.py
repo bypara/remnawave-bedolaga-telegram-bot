@@ -64,9 +64,8 @@ def test_preferred_payment_methods_are_ordered_for_prefilled_amount():
     ]
 
 
-@pytest.mark.parametrize(
-    ('amount', 'language', 'label'), [(0, 'ru', 'Все способы оплаты'), (10000, 'en', 'All payment methods')]
-)
+@pytest.mark.parametrize('amount', [0, 10000])
+@pytest.mark.parametrize(('language', 'label'), [('ru', 'СБП/Карты'), ('en', 'SBP/Cards')])
 def test_anore_checkout_precedes_cispay_even_with_old_sbp_label(monkeypatch, amount, language, label):
     monkeypatch.setattr(type(settings), 'is_anore_enabled', lambda _: True)
     monkeypatch.setattr(type(settings), 'is_cispay_card_enabled', lambda _: True)
@@ -77,7 +76,7 @@ def test_anore_checkout_precedes_cispay_even_with_old_sbp_label(monkeypatch, amo
     anore, card = rows[0][0], rows[1][0]
     assert anore.text == label
     assert anore.callback_data == ('topup_amount|anore|10000' if amount else 'topup_anore')
-    assert anore.icon_custom_emoji_id == '5265074015868822600'
+    assert anore.icon_custom_emoji_id == '6010566989972513441'
     assert card.callback_data == ('topup_amount|cispay_card|10000' if amount else 'topup_cispay_card')
     assert card.icon_custom_emoji_id == '5265198913517791287'
     assert sum('anore' in (button.callback_data or '') for row in rows for button in row) == 1

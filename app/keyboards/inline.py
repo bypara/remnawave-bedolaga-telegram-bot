@@ -43,7 +43,7 @@ PAYMENT_METHOD_CUSTOM_EMOJI_IDS: dict[str, str] = {
     'lava': '5247106557056920291',
     'cispay_card': '5265198913517791287',
     'cispay_sbp': '5265074015868822600',
-    'anore': '5265074015868822600',
+    'anore': '6010566989972513441',
     'support': '5341715473882955310',
 }
 
@@ -2447,7 +2447,7 @@ def get_payment_methods_keyboard(amount_kopeks: int, language: str = DEFAULT_LAN
         keyboard.append(
             [
                 _payment_method_button(
-                    texts.t('PAYMENT_ANORE_ALL', 'Все способы оплаты'),
+                    texts.t('PAYMENT_ANORE_ALL', 'СБП/Карты'),
                     'anore',
                     callback_data=_build_callback('anore'),
                 )
