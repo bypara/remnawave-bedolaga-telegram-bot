@@ -43,7 +43,7 @@ PAYMENT_METHOD_CUSTOM_EMOJI_IDS: dict[str, str] = {
     'lava': '5247106557056920291',
     'cispay_card': '5265198913517791287',
     'cispay_sbp': '5265074015868822600',
-    'anore_sbp': '5265074015868822600',
+    'anore': '5265074015868822600',
     'support': '5341715473882955310',
 }
 
@@ -1748,7 +1748,7 @@ def _order_payment_method_rows(
 ) -> list[list[InlineKeyboardButton]]:
     """Keep the preferred checkout methods first and auxiliary methods last."""
     preferred_order = {
-        'anore_sbp': 0,
+        'anore': 0,
         'cispay_card': 1,
         'cispay_sbp': 2,
         'lava_card': 3,
@@ -2447,9 +2447,9 @@ def get_payment_methods_keyboard(amount_kopeks: int, language: str = DEFAULT_LAN
         keyboard.append(
             [
                 _payment_method_button(
-                    texts.t('PAYMENT_ANORE_SBP', 'СБП'),
-                    'anore_sbp',
-                    callback_data=_build_callback('anore_sbp'),
+                    texts.t('PAYMENT_ANORE_ALL', 'Все способы оплаты'),
+                    'anore',
+                    callback_data=_build_callback('anore'),
                 )
             ]
         )

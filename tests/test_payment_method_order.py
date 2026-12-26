@@ -1,6 +1,9 @@
+import pytest
 from aiogram.types import InlineKeyboardButton
 
-from app.keyboards.inline import _apply_payment_name_overrides, _order_payment_method_rows
+from app.config import settings
+from app.keyboards.inline import _apply_payment_name_overrides, _order_payment_method_rows, get_payment_methods_keyboard
+from app.services import payment_method_config_service
 
 
 def _row(callback_data: str, text: str = 'Method') -> list[InlineKeyboardButton]:
@@ -16,14 +19,14 @@ def test_preferred_payment_methods_are_ordered_for_regular_topup():
         _row('topup_lava_sbp'),
         _row('topup_cispay_sbp'),
         _row('topup_cispay_card'),
-        _row('topup_anore_sbp'),
+        _row('topup_anore'),
         _row('topup_support'),
     ]
 
     ordered = _order_payment_method_rows(rows)
 
     assert [row[0].callback_data for row in ordered] == [
-        'topup_anore_sbp',
+        'topup_anore',
         'topup_cispay_card',
         'topup_cispay_sbp',
         'topup_lava_card',
@@ -43,14 +46,14 @@ def test_preferred_payment_methods_are_ordered_for_prefilled_amount():
         _row('topup_amount|lava_sbp|10000'),
         _row('topup_amount|cispay_sbp|10000'),
         _row('topup_amount|cispay_card|10000'),
-        _row('topup_amount|anore_sbp|10000'),
+        _row('topup_amount|anore|10000'),
         _row('topup_amount|support|10000'),
     ]
 
     ordered = _order_payment_method_rows(rows)
 
     assert [row[0].callback_data for row in ordered] == [
-        'topup_amount|anore_sbp|10000',
+        'topup_amount|anore|10000',
         'topup_amount|cispay_card|10000',
         'topup_amount|cispay_sbp|10000',
         'topup_amount|lava_card|10000',
@@ -61,16 +64,31 @@ def test_preferred_payment_methods_are_ordered_for_prefilled_amount():
     ]
 
 
-def test_anore_sbp_and_cispay_card_use_requested_custom_emoji():
-    from app.keyboards.inline import PAYMENT_METHOD_CUSTOM_EMOJI_IDS
+@pytest.mark.parametrize(
+    ('amount', 'language', 'label'), [(0, 'ru', 'Все способы оплаты'), (10000, 'en', 'All payment methods')]
+)
+def test_anore_checkout_precedes_cispay_even_with_old_sbp_label(monkeypatch, amount, language, label):
+    monkeypatch.setattr(type(settings), 'is_anore_enabled', lambda _: True)
+    monkeypatch.setattr(type(settings), 'is_cispay_card_enabled', lambda _: True)
+    monkeypatch.setattr(settings, 'ANORE_METHODS', '')
+    monkeypatch.setattr(payment_method_config_service, '_display_name_overrides', {'anore': 'СБП'})
 
-    assert PAYMENT_METHOD_CUSTOM_EMOJI_IDS['anore_sbp'] == '5265074015868822600'
-    assert PAYMENT_METHOD_CUSTOM_EMOJI_IDS['cispay_card'] == '5265198913517791287'
+    rows = get_payment_methods_keyboard(amount, language).inline_keyboard
+    anore, card = rows[0][0], rows[1][0]
+    assert anore.text == label
+    assert anore.callback_data == ('topup_amount|anore|10000' if amount else 'topup_anore')
+    assert anore.icon_custom_emoji_id == '5265074015868822600'
+    assert card.callback_data == ('topup_amount|cispay_card|10000' if amount else 'topup_cispay_card')
+    assert card.icon_custom_emoji_id == '5265198913517791287'
+    assert sum('anore' in (button.callback_data or '') for row in rows for button in row) == 1
+
+
+def test_anore_preserves_custom_checkout_name(monkeypatch):
+    monkeypatch.setattr(payment_method_config_service, '_display_name_overrides', {'anore': 'Быстрая оплата'})
+    assert payment_method_config_service.get_display_name_override('anore') == 'Быстрая оплата'
 
 
 def test_platega_sbp_is_always_marked_as_backup(monkeypatch):
-    from app.services import payment_method_config_service
-
     monkeypatch.setattr(
         payment_method_config_service,
         'get_display_name_override',

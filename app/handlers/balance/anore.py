@@ -22,18 +22,8 @@ from .payment_ui import build_payment_created_text, build_payment_keyboard, buil
 
 logger = structlog.get_logger(__name__)
 
+# Older keyboards and in-progress top-ups may still refer to the SBP-only button.
 ANORE_METHODS = {'anore', 'anore_sbp'}
-ANORE_SERVICE_METHODS = {'anore_sbp': 'sbp'}
-
-
-def _service_method_type(payment_method: str) -> str | None:
-    return ANORE_SERVICE_METHODS.get(payment_method)
-
-
-def _display_name_for_method(payment_method: str) -> str:
-    if payment_method == 'anore_sbp':
-        return 'СБП'
-    return settings.get_anore_display_name()
 
 
 def _check_topup_restriction(db_user: User, texts) -> InlineKeyboardMarkup | None:
@@ -55,7 +45,6 @@ async def _create_anore_payment_and_respond(
     db: AsyncSession,
     amount_kopeks: int,
     edit_message: bool = False,
-    payment_method: str = 'anore',
 ):
     """
     Common logic for creating Anore payment and sending response.
@@ -78,7 +67,6 @@ async def _create_anore_payment_and_respond(
         description=description,
         email=getattr(db_user, 'email', None),
         language=db_user.language,
-        payment_method_type=_service_method_type(payment_method),
     )
 
     if not result:
@@ -100,12 +88,11 @@ async def _create_anore_payment_and_respond(
         return
 
     payment_url = result.get('payment_url')
-    display_name = _display_name_for_method(payment_method)
 
     keyboard = build_payment_keyboard(db_user.language, payment_url, amount_kopeks)
     response_text = build_payment_created_text(
         db_user.language,
-        display_name,
+        settings.get_anore_display_name(),
         amount_kopeks,
         expires_at=result.get('expires_at'),
     )
@@ -186,7 +173,6 @@ async def process_anore_payment_amount(
         db=db,
         amount_kopeks=amount_kopeks,
         edit_message=False,
-        payment_method=payment_method,
     )
 
 
@@ -197,16 +183,7 @@ async def start_anore_topup(
     db: AsyncSession,
     state: FSMContext,
 ):
-    await _start_anore_topup_impl(callback, db_user, state, 'anore')
-
-
-async def _start_anore_topup_impl(
-    callback: types.CallbackQuery,
-    db_user: User,
-    state: FSMContext,
-    payment_method: str,
-):
-    """Start Anore top-up for the selected hosted-form method."""
+    """Start a top-up using the hosted Anore checkout."""
     texts = get_texts(db_user.language)
 
     restriction_kb = _check_topup_restriction(db_user, texts)
@@ -220,33 +197,21 @@ async def _start_anore_topup_impl(
         return
 
     await state.set_state(BalanceStates.waiting_for_amount)
-    await state.update_data(payment_method=payment_method)
+    await state.update_data(payment_method='anore')
 
-    display_name = _display_name_for_method(payment_method)
-
-    keyboard = await get_topup_amount_keyboard(payment_method, db_user.language)
-    min_amount_kopeks, max_amount_kopeks = await get_topup_amount_limits(payment_method)
+    keyboard = await get_topup_amount_keyboard('anore', db_user.language, db)
+    min_amount_kopeks, max_amount_kopeks = await get_topup_amount_limits('anore', db)
 
     await callback.message.edit_text(
         build_topup_prompt(
             db_user.language,
-            display_name,
+            settings.get_anore_display_name(),
             min_amount_kopeks,
             max_amount_kopeks,
         ),
         parse_mode='HTML',
         reply_markup=keyboard,
     )
-
-
-@error_handler
-async def start_anore_sbp_topup(
-    callback: types.CallbackQuery,
-    db_user: User,
-    db: AsyncSession,
-    state: FSMContext,
-):
-    await _start_anore_topup_impl(callback, db_user, state, 'anore_sbp')
 
 
 @error_handler

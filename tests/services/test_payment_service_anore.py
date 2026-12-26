@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -11,8 +12,9 @@ import pytest
 import app.database.crud.anore as anore_crud
 import app.services.payment.anore as anore_mixin
 from app.config import settings
+from app.handlers.balance import anore as anore_handler
 from app.services import payment_service as payment_service_module
-from app.services.anore_service import AnoreAPIError
+from app.services.anore_service import AnoreAPIError, AnoreService
 from app.services.payment_service import PaymentService
 
 
@@ -135,6 +137,37 @@ async def test_create_payment_persists_before_api_and_returns_url(monkeypatch: p
     }
     assert stub.create_calls[0]['methods'] == 'sbp,crypto'
     assert stub.create_calls[0]['callback_url'] == 'https://hooks.example/anore-webhook'
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('method', ['anore', 'anore_sbp'])
+async def test_bot_checkout_opens_full_payment_form(monkeypatch, method):
+    payment = FakePayment()
+    client = AnoreService()
+    url = 'https://pay.anore.cc/provider-id'
+    request = AsyncMock(return_value={'success': True, 'id': 'provider-id', 'paymentUrl': url})
+    monkeypatch.setattr(settings, 'ANORE_METHODS', '')
+    monkeypatch.setattr(client, '_request', request)
+    monkeypatch.setattr(anore_mixin, 'anore_service', client)
+    monkeypatch.setattr(anore_crud, 'create_anore_payment', AsyncMock(return_value=payment))
+    monkeypatch.setattr(anore_crud, 'get_anore_payment_by_id_for_update', AsyncMock(return_value=payment))
+    monkeypatch.setattr(payment_service_module, 'get_user_by_id', _user)
+    monkeypatch.setattr(anore_handler, 'PaymentService', _service)
+    monkeypatch.setattr(anore_handler, 'get_topup_amount_limits', AsyncMock(return_value=(10000, 10000000)))
+    user = SimpleNamespace(id=77, telegram_id=123456, language='ru')
+    message = AsyncMock()
+    state = AsyncMock()
+    state.get_data.return_value = {'payment_method': method}
+
+    await anore_handler.process_anore_payment_amount(message, user, DummySession(), 125000, state)
+
+    request.assert_awaited_once()
+    payload = request.await_args.kwargs['payload']
+    assert 'methods' not in payload
+    assert payload['user_identity']['value'] == '123456'
+    assert payload['email'] == '123456@telegram.org'
+    assert message.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].url == url
+    assert 'СБП' not in message.answer.await_args.args[0]
 
 
 @pytest.mark.anyio

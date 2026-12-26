@@ -33,9 +33,17 @@ async def refresh_display_name_overrides(db: AsyncSession) -> None:
     logger.debug('Кэш имён платёжных методов обновлён', count=len(_display_name_overrides))
 
 
+def _checkout_name_override(method_id: str, name: str | None) -> str | None:
+    # The former SBP-only Anore button may still have its label saved in the cabinet.
+    if method_id == 'anore' and (name or '').strip().lower() in {'сбп', 'sbp'}:
+        if (settings.ANORE_METHODS or '').strip().lower() != 'sbp':
+            return None
+    return name
+
+
 def get_display_name_override(method_id: str) -> str | None:
     """Sync read of a cabinet-set display name for a method, or None if not set."""
-    return _display_name_overrides.get(method_id)
+    return _checkout_name_override(method_id, _display_name_overrides.get(method_id))
 
 
 # ============ Default method definitions ============
@@ -650,7 +658,9 @@ async def get_enabled_methods_for_user(
                     continue
 
         # Build display name
-        display_name = config.display_name or method_def.get('default_display_name', method_id)
+        display_name = _checkout_name_override(method_id, config.display_name) or method_def.get(
+            'default_display_name', method_id
+        )
 
         # Build min/max amounts (DB overrides env defaults)
         min_amount = (
